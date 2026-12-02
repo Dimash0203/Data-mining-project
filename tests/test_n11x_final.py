@@ -630,45 +630,6 @@ def test_two_processes_share_the_step_folder_and_run_json(chain, tmp_path, monke
 
 # ---------------------------------------------------------------- the notebook entries and their card
 
-def test_d2_notebook_entries_match_the_runbook_card():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("make_notebooks", ROOT / "scripts" / "make_notebooks.py")
-    mk = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mk)
-    card = (ROOT / "notebooks" / "RUNBOOK.md").read_text().split("## Learning-rate extension N11x")[1]
-    gpu = [f"u/knee-{u}" for u in ("n0", "n3-r", "n4-sagittal", "n4-coronal", "n4-axial", "n5", "n6a")]
-    assert mk.cell2("n11x-final") == f"from knee.nb import n11; n11.run_final_lrx(budget_h=BUDGET_H, expect={mk.EXPECT})"
-    with pytest.raises(NameError):  # the caller must type the number: the cell as generated does not run
-        exec(mk.cell2("n11x-final"), {})
-    meta = mk.metadata("u", "n11x-final")
-    assert meta["kernel_sources"] == gpu + ["u/knee-n11x-select"] and not any("n11-" in x for x in meta["kernel_sources"])  # R9
-    assert meta["enable_gpu"] is True and meta["enable_internet"] is True and meta["machine_shape"] == "NvidiaTeslaT4"
-    assert mk.NOTEBOOKS["n11x-final"][4] >= 1.1 * 3.8 * 3600
-    assert mk.cell2("n11x-dev") == "from knee.nb import n11; n11.dev_lrx()"
-    meta = mk.metadata("u", "n11x-dev")
-    assert meta["enable_gpu"] is False and meta["kernel_sources"] == [
-        f"u/knee-{x}" for x in ("n11x-final", "n11x-select", "n11-a", "n11-b", "n11-decide")]
-    assert mk.cell2("n10-tails-check-x") == 'from knee.nb import n10; n10.check_tails("dinov2_vits14", fold=None, n=200, tails="n11x")'
-    assert mk.cell2("n10-blite-x") == 'from knee.nb import n10; n10.run("dinov2_vits14", tails="n11x")'
-    for name, like in (("n10-tails-check-x", "n10-tails-check"), ("n10-blite-x", "n10-blite")):
-        meta, old = mk.metadata("u", name, bundle="u/knee-bundle"), mk.metadata("u", like, bundle="u/knee-bundle")
-        assert meta["enable_gpu"] is True and meta["enable_internet"] is False and name in mk.OFFLINE
-        assert meta["dataset_sources"] == ["u/knee-bundle"] and meta["competition_sources"] == old["competition_sources"]
-        assert meta["kernel_sources"] == [x for x in old["kernel_sources"] if "n11-" not in x] + ["u/knee-n11x-final", "u/knee-n11x-select"]
-        assert mk.cell1("x", offline=name in mk.OFFLINE) == mk.CELL1_OFFLINE and mk.NOTEBOOKS[name][4] == mk.NOTEBOOKS[like][4]
-    for name in ("n11x-final", "n11x-dev", "n10-tails-check-x", "n10-blite-x"):
-        assert mk.cell2(name) in card, name
-    for text in ("the smaller of 3.8 and (quota minus 0.4)", "the smaller of 2.7 and (quota minus 0.4)",
-                 "the smaller of 1.4 and (quota minus 0.4)", "must be rebuilt first", "GPU 0: folds 0, 1, 4. GPU 1: folds 2, 3",
-                 "rate chosen after iteration 3's results were read", "same-seed noise of a final fit", "scripts/plot_lrx.py"):
-        assert text in card, text
-    from knee.nb import n11
-
-    assert n11.EXT_FINAL_GPUS == ((0, 1, 4), (2, 3)) and n11.EXT_FINAL_BOUND_H == {5: 3.7, 4: 2.6, 3: 2.6, 2: 1.3, 1: 1.3}
-    for name in ("n11x-inner", "n11x-select", "n11-dev", "n10-blite", "n10-tails-check"):  # D1's and iteration 3's entries stay
-        assert "lrx(budget_h=BUDGET_H" not in mk.cell2(name) and "n11x-final" not in mk.metadata("u", name)["kernel_sources"]
-
 
 # ---------------------------------------------------------------- the graphs
 
@@ -682,61 +643,3 @@ def _python_with_matplotlib():
     return None
 
 
-def test_graph_script_draws_g1_and_g2_from_the_aggregates(chain, tmp_path, monkeypatch):
-    """scripts/plot_lrx.py on the aggregates of this module's sessions (synthetic): the three files are
-    written. It gets aggregate JSON files only; one run is marked invalid and a refinement file is made up."""
-    exe = _python_with_matplotlib()
-    if exe is None:
-        pytest.skip("no Python with matplotlib here")
-    from knee import paths
-    from knee.nb import n11
-
-    base, script = chain["base"], ROOT / "scripts" / "plot_lrx.py"
-    inner = json.loads((base / "wx" / "agg_n11x_inner.json").read_text())
-    run = inner["units"]["0.00128"][f"{DINO}_f3"]["ext"]["run"]  # an invalid run, drawn up to its last twelfth
-    run.update({"status": "invalid", "valid": False, "finished": False, "val_macro_auc": None,
-                "invalid": {"k": 5, "reason": "non-finite val loss"},
-                "curve": {k: v[:5] for k, v in run["curve"].items()}})
-    (tmp_path / "agg_n11x_inner.json").write_text(json.dumps(inner))
-    refine = {"session": "refine", "units": {"0.00016": copy.deepcopy(inner["units"]["0.00032"])}}
-    (tmp_path / "agg_n11x_refine.json").write_text(json.dumps(refine))
-    args = [exe, str(script), "--it3", str(base / "wa" / "agg_n11_a.json"), str(base / "wb" / "agg_n11_b.json"),
-            "--inner", str(tmp_path / "agg_n11x_inner.json"), "--select", str(chain["sel_path"])]
-    for extra, out in (([], tmp_path / "g"), (["--refine", str(tmp_path / "agg_n11x_refine.json")], tmp_path / "g_refine")):
-        r = subprocess.run([*args, *extra, "--out", str(out)], capture_output=True, text=True, timeout=600)
-        assert r.returncode == 0, r.stderr[-2000:]
-        for name in ("g1_steps_to_the_optimum.png", "g2_fold0.png", "g2_all_folds.png"):
-            assert (out / name).stat().st_size > 5000, name
-    # the selection of a session with an invalid run and without iteration 3 attached is drawn too
-    env = json.loads((base / "wx" / "private" / "n11x_inner_0.00032" / f"{DINO}_f0" / "state.json").read_text())["environment"]
-    root = tmp_path / "in"
-    shutil.copytree(chain["root"] / "knee-n11x-inner", root / "knee-n11x-inner")
-    p = root / "knee-n11x-inner" / "private" / "n11x_inner_0.00128" / f"{DINO}_f3" / "state.json"
-    b = json.loads(p.read_text())
-    b["ext"]["run"].update({"status": "invalid", "valid": False, "finished": False, "val_macro_auc": None})
-    p.write_text(json.dumps(b))
-    sel = n11.selection_ext(n11.find_ext_units(root), None, None, reference=chain["refs"], n_boot=0, expect_env=env)
-    assert sel["rule_d"]["c2"] == "UNSTABLE" and "0.00128" not in sel["rule_d"]["means"]
-    (tmp_path / "sel2.json").write_text(json.dumps(sel))
-    r = subprocess.run([exe, str(script), "--it3", str(base / "wa" / "agg_n11_a.json"), str(base / "wb" / "agg_n11_b.json"),
-                        "--inner", str(tmp_path / "agg_n11x_inner.json"), "--select", str(tmp_path / "sel2.json"),
-                        "--out", str(tmp_path / "g2")], capture_output=True, text=True, timeout=600)
-    assert r.returncode == 0, r.stderr[-2000:]
-    assert (tmp_path / "g2" / "g1_steps_to_the_optimum.png").exists()
-    # the thick mean line breaks at a rate without a mean: it never passes over one (the fixture's refinement rate
-    # 1.6e-4 lies between 8e-5 and 3.2e-4 and has no mean by Rule D)
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("plot_lrx", script)
-    pl = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(pl)
-    d = pl.load([base / "wa" / "agg_n11_a.json", base / "wb" / "agg_n11_b.json"], [tmp_path / "agg_n11x_inner.json"],
-                chain["sel_path"], tmp_path / "agg_n11x_refine.json")
-    keys = sorted({*d["quarter"], *d["end"]}, key=float)
-    assert keys == ["5e-06", "2e-05", "8e-05", "0.00016", "0.00032", "0.00128"] and "0.00016" not in d["means"]
-    segs = pl.mean_segments([k for k in keys if k in d["end"]], d["means"])
-    assert [[x for x, _ in s] for s in segs] == [[2e-5, 8e-5], [3.2e-4, 1.28e-3]]
-    assert pl.mean_segments(["1", "2", "3", "4"], {"1": 0.5, "3": 0.6, "4": 0.7}) == [[(1.0, 0.5)], [(3.0, 0.6), (4.0, 0.7)]]
-    assert pl.mean_segments(["1", "2"], {}) == [] and pl.mean_segments(["1", "2"], {"1": 0.5, "2": 0.6}) == [[(1.0, 0.5), (2.0, 0.6)]]
-    text = script.read_text()  # matplotlib and the standard library only; it opens what it is given, nothing else
-    assert "import pandas" not in text and "import numpy" not in text and "glob" not in text and ".csv" not in text

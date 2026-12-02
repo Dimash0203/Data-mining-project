@@ -919,17 +919,3 @@ def test_n12_chain_mismatch_fails_the_step(env, tmp_path, monkeypatch):
     assert not {"gold_paired_check", "per_finding_table", "development"} & set(saved)
 
 
-def test_n12_cli_entry_matches_the_runbook_card():
-    import importlib.util
-
-    root = Path(__file__).resolve().parents[1]
-    spec = importlib.util.spec_from_file_location("make_notebooks", root / "scripts" / "make_notebooks.py")
-    mk = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mk)
-    card = (root / "notebooks" / "RUNBOOK.md").read_text().split("## Error analysis N12 (plan r2)")[1]
-    assert mk.cell2("n12") in card
-    meta = mk.metadata("u", "n12")
-    assert meta["kernel_sources"] == [f"u/knee-{x}" for x in ("n0", "n3-r", "n5", "n6a", "n6b-g", "n7-b")]
-    assert meta["enable_gpu"] is False and meta["enable_internet"] is True and meta["competition_sources"] == []
-    for x in ("knee-n0", "knee-n3-r", "knee-n5", "knee-n6a", "knee-n6b-g", "knee-n7-b"):
-        assert x in card

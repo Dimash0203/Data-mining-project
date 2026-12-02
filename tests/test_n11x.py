@@ -864,30 +864,6 @@ def test_split_folds_for_one_rate_and_the_reference_constants(inputs, refs, tmp_
 
 # ---------------------------------------------------------------- the notebook entries and their card
 
-def test_n11x_cli_entries_match_the_runbook_card():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("make_notebooks", ROOT / "scripts" / "make_notebooks.py")
-    mk = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mk)
-    card = (ROOT / "notebooks" / "RUNBOOK.md").read_text().split("## Learning-rate extension N11x")[1]
-    gpu_inputs = [f"u/knee-{u}" for u in ("n0", "n3-r", "n4-sagittal", "n4-coronal", "n4-axial", "n5", "n6a")]
-    assert mk.cell2("n11x-smoke") == f'from knee.nb import n11; n11.run_lrx("smoke", smoke=True, budget_h=0.5, expect={mk.EXPECT})'
-    assert mk.cell2("n11x-inner") == f'from knee.nb import n11; n11.run_lrx("inner", budget_h=5.8, expect={mk.EXPECT})'
-    assert mk.cell2("n11x-select") == "from knee.nb import n11; n11.select_lrx()"
-    assert mk.cell2("n11x-smoke-select") == "from knee.nb import n11; n11.select_lrx(smoke=True)"
-    assert "split_folds=True, replay=False, budget_h=3.4" in mk.cell2("n11x-refine")
-    for name in ("n11x-smoke", "n11x-inner", "n11x-refine"):
-        meta = mk.metadata("u", name)
-        assert mk.cell2(name) in card and meta["enable_gpu"] is True and meta["enable_internet"] is True
-        assert meta["kernel_sources"] == gpu_inputs and meta["kernel_sources"] == mk.metadata("u", "n11-a")["kernel_sources"]
-        assert meta["machine_shape"] == "NvidiaTeslaT4" and not any("n11-" in x for x in meta["kernel_sources"])  # R9
-    for name, first in (("n11x-select", "n11x-inner"), ("n11x-smoke-select", "n11x-smoke")):
-        meta = mk.metadata("u", name)
-        assert mk.cell2(name) in card and meta["enable_gpu"] is False
-        assert meta["kernel_sources"] == [f"u/knee-{first}", "u/knee-n11-a", "u/knee-n11-b"]
-    assert "TODO D2" in card and mk.NOTEBOOKS["n11x-inner"][4] >= 1.1 * 5.8 * 3600
-
 
 # ---------------------------------------------------------------- review r1 of bdc49c3
 

@@ -954,35 +954,3 @@ def test_everything_reachable_from_run_dropout_is_textually_the_arm_commit():
 
 # ---------------------------------------------------------------- the notebooks
 
-def test_the_four_notebooks_are_registered_as_cpu_notebooks():
-    from knee.nb import n13d
-
-    sys.path.insert(0, str(REPO / "scripts"))
-    try:
-        import make_notebooks as mk
-    finally:
-        sys.path.remove(str(REPO / "scripts"))
-    card = (REPO / "notebooks" / "RUNBOOK.md").read_text().split("## Dropout-ceiling check (it2d; added after the results)")[1]
-    card = card.split("## If a run fails")[0]
-    arm_commit = n13d.DROPOUT_ARM_COMMIT
-    assert mk.DROPOUT_COMMIT == arm_commit and mk.DROPOUT_NOTEBOOKS == tuple(f"n13-{a}" for a in ARMS)
-    for arm in ARMS:
-        name = f"n13-{arm}"
-        gpu, comp, tables, up, timeout = mk.NOTEBOOKS[name]
-        assert (gpu, comp, tables) == (False, False, False) and up == mk.NOTEBOOKS["n13-bc"][3] == ["n0", "n5", "n3-r", "n6a"]
-        assert mk.cell2(name) == f'from knee.nb import n13d; n13d.run_dropout("{arm}", budget_h=3.0, expect={mk.EXPECT})'
-        assert mk.cell2(name).split("expect=")[1] == mk.cell2("n13-bc").split("expect=")[1]  # bc's hashes
-        meta = mk.metadata("someone", name)
-        assert meta["enable_gpu"] is False and "machine_shape" not in meta and meta["enable_internet"] is True
-        assert meta["kernel_sources"] == mk.metadata("someone", "n13-bc")["kernel_sources"]
-        assert timeout >= 1.1 * 3.0 * 3600  # above the step's watchdog
-        assert f"| knee-{name} | None (CPU) |" in card and f"`{mk.cell2(name)}`" in card
-        assert mk.commit_for(name, "0123abc") == arm_commit  # cell 1 is pinned, whatever --commit says
-        assert mk.notebook_json(mk.commit_for(name, "0123abc"), mk.cell2(name))["cells"][0]["source"][0] == f'COMMIT = "{arm_commit}"\n'
-    assert mk.commit_for("n13-s32", "0123abc") == mk.SLICE_COMMIT and mk.commit_for("n13-bc", "0123abc") == mk.BATCH_COMMIT
-    assert mk.commit_for("n13-base0", "0123abc") == "0123abc"
-    assert f'`COMMIT = "{arm_commit}"`' in card and "it2d_dropout_r2.md" in card
-    assert "fork of knee-n13-bc" in card and "original environment" in card and "replace cell 2" in card
-    assert "A worker crash is not retried" in card and "n13d.decide_dropout(dc, p6, p7, bc, base0, null, p5=p5)" in card
-    for status in ("no_base", "leakage_check_failed", "chosen_ref_not_checked", "commit_mismatch", "env_mismatch"):
-        assert f'"{status}"' in card

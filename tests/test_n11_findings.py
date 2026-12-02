@@ -73,7 +73,6 @@ def made(tmp_path_factory):
     return SimpleNamespace(root=root, truth=truth, rec=rec, s=s, text=text, dev=d)
 
 
-
 def test_gate_is_devs(tmp_path, monkeypatch):
     from knee import paths
     from knee.nb import n11
@@ -220,20 +219,6 @@ def test_summary_groups_labels_and_agg_checks(made):
             assert blk["findings"] == names and sorted(sum((blk[c] for c in sides), [])) == sorted(names)
             for c in sides:
                 assert set(blk[c]) == set(allf[c]) & set(names)
-
-
-def test_cli_entry_matches_the_runbook_card():
-    import importlib.util
-
-    root = Path(__file__).resolve().parents[1]
-    spec = importlib.util.spec_from_file_location("make_notebooks", root / "scripts" / "make_notebooks.py")
-    mk = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mk)
-    card = (root / "notebooks" / "RUNBOOK.md").read_text().split("### 4b. knee-n11-dev-findings")[1].split("Rules for reading N11:")[0]
-    assert mk.cell2("n11-dev-findings") == "from knee.nb import n11; n11.dev_findings()" and mk.cell2("n11-dev-findings") in card
-    meta = mk.metadata("u", "n11-dev-findings")
-    assert meta["kernel_sources"] == mk.metadata("u", "n11-dev")["kernel_sources"] == ["u/knee-n11-a", "u/knee-n11-b", "u/knee-n11-decide"]
-    assert meta["enable_gpu"] is False and meta["enable_internet"] == mk.metadata("u", "n11-dev")["enable_internet"]
 
 
 def test_small_classes_and_partly_valid_intervals_show_nothing():

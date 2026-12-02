@@ -149,7 +149,6 @@ def inputs(tmp_path_factory):
     return inp
 
 
-
 TABLE = {0: {"test": ("LANG0", "LANG5"), "val": ("LANG1",)}, 1: {"test": ("LANG1", "LANG6"), "val": ("LANG2",)},
          2: {"test": ("LANG2", "LANG7"), "val": ("LANG3",)}, 3: {"test": ("LANG3",), "val": ("LANG4", "LANG0")},
          4: {"test": ("LANG4",), "val": ("LANG2",)}}
@@ -1115,22 +1114,3 @@ def test_timm_split_counts_names_and_forward(name, lo, hi):
 
 # ---------------------------------------------------------------- the notebook entries and their card
 
-def test_n11_cli_entries_match_the_runbook_card():
-    import importlib.util
-
-    root = Path(__file__).resolve().parents[1]
-    spec = importlib.util.spec_from_file_location("make_notebooks", root / "scripts" / "make_notebooks.py")
-    mk = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mk)
-    card = (root / "notebooks" / "RUNBOOK.md").read_text().split("## Stage B-lite N11 (iteration 3, all five folds)")[1]
-    gpu_inputs = [f"u/knee-{u}" for u in ("n0", "n3-r", "n4-sagittal", "n4-coronal", "n4-axial", "n5", "n6a")]
-    for name in ("n11-smoke", "n11-a", "n11-b", "n11-c", "n11-d"):
-        assert mk.cell2(name).split("schedule=")[0] in card and f"expect={mk.EXPECT}" in mk.cell2(name)
-        meta = mk.metadata("u", name)
-        assert meta["enable_gpu"] is True and meta["enable_internet"] is True and meta["kernel_sources"] == gpu_inputs
-    assert 'session="d"' in mk.cell2("n11-d") and 'session="c"' in mk.cell2("n11-c") and 'session="a"' in mk.cell2("n11-a") and 'session="b"' in mk.cell2("n11-b") and "smoke=True" in mk.cell2("n11-smoke")
-    assert mk.metadata("u", "n11-decide")["kernel_sources"] == ["u/knee-n11-a", "u/knee-n11-b"]
-    assert mk.metadata("u", "n11-dev")["kernel_sources"] == ["u/knee-n11-a", "u/knee-n11-b", "u/knee-n11-decide"]
-    for name in ("n11-decide", "n11-dev"):
-        assert mk.cell2(name) in card and mk.metadata("u", name)["enable_gpu"] is False
-    assert "n11" not in mk.NOTEBOOKS

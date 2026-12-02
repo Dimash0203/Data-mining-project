@@ -612,7 +612,6 @@ def test_decide_batch_environment_and_input_checks(tmp_path):
             n13.decide_batch(*args)
 
 
-
 def _all_none(r, status, reason):
     assert r["status"] == status and "units" not in r and "bc_minus_stage_a" not in r
     recs = [v[a] for v in r["encoders"].values() for a in ("b8", "b4")]
@@ -828,33 +827,3 @@ def test_everything_reachable_from_an_arm_run_is_textually_commit_39c3c6f():
 
 # ---------------------------------------------------------------- the notebooks
 
-def test_the_three_notebooks_are_registered_as_cpu_notebooks():
-    sys.path.insert(0, str(REPO / "scripts"))
-    try:
-        import make_notebooks as mk
-    finally:
-        sys.path.remove(str(REPO / "scripts"))
-    card = (REPO / "notebooks" / "RUNBOOK.md").read_text().split("## Batch-floor check (it2b; added after the results)")[1]
-    card = card.split("## If a run fails")[0]
-    for arm in ("bc", "b8", "b4"):
-        name = f"n13-{arm}"
-        gpu, comp, tables, up, timeout = mk.NOTEBOOKS[name]
-        assert (gpu, comp, tables) == (False, False, False) and up == ["n0", "n5", "n3-r", "n6a"]
-        assert mk.cell2(name) == (f'from knee.nb import n13; n13.run("{arm}", budget_h=6.0, expect={mk.EXPECT})')
-        meta = mk.metadata("someone", name)
-        assert meta["enable_gpu"] is False and "machine_shape" not in meta and meta["enable_internet"] is True
-        assert meta["kernel_sources"] == ["someone/knee-n0", "someone/knee-n5", "someone/knee-n3-r", "someone/knee-n6a"]
-        assert meta["competition_sources"] == [] and meta["dataset_sources"] == []
-        assert timeout >= 1.1 * 6.0 * 3600  # above the step's watchdog
-        assert f"| knee-{name} | None (CPU) |" in card and f"`{mk.cell2(name)}`" in card
-    assert "knee-n0, knee-n5, knee-n3-r and knee-n6a" in card and "n13.decide_batch(bc, b8, b4, base0, null)" in card
-    # the card of declaration r2: the commit of the three sessions, the notebook to fork, no retry after a crash
-    assert mk.BATCH_COMMIT == ARM and f'`COMMIT = "{ARM}"`' in card and "it2b_batch_floor_r2.md" in card
-    assert "fork of knee-n13-base0" in card and "original environment" in card and "replace cell 2" in card
-    assert "A worker crash is not retried" in card and "Do not restart the session" in card
-    for status in ("no_base", "leakage_check_failed", "chosen_ref_not_checked", "commit_mismatch", "env_mismatch"):
-        assert f'"{status}"' in card
-    for name in ("n13-bc", "n13-b8", "n13-b4"):  # the generator pins cell 1 of the three, whatever --commit says
-        assert mk.commit_for(name, "0123abc") == ARM
-        assert mk.notebook_json(mk.commit_for(name, "0123abc"), mk.cell2(name))["cells"][0]["source"][0] == f'COMMIT = "{ARM}"\n'
-    assert mk.commit_for("n13-base0", "0123abc") == "0123abc"

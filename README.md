@@ -1,35 +1,40 @@
-# knee-mri-ds504
+# Frozen encoders at unseen hospitals: DINOv2 vs ConvNeXt-T on knee MRI
 
 DS 504/704 Data Mining, team T2 (Ablay Abdimalinov, Dinmukhammed Sagatbekov, Temirlan Yessembayev).
 
-Question: when the only training labels come from multilingual radiology reports, which frozen
-image encoder transfers better to knee-MRI sites never seen in training: a self-supervised ViT
-(DINOv2 ViT-S/14) or a supervised CNN (ConvNeXt-Tiny)? Data: RSNA Knee Abnormality Detection
-(Kaggle, 2026); second dataset: KneeMRI (Štajduhar et al. 2017, CC BY-NC-ND 4.0).
-
-## What is in this repo
-
-Code and configs only. No data, UIDs, labels, folds, predictions, weights or report text:
-those stay in private Kaggle outputs (competition data-use terms).
+Which frozen image encoder transfers better to knee-MRI sites never seen in training, when the only
+labels come from multilingual radiology reports: self-supervised DINOv2 ViT-S/14 or supervised
+ConvNeXt-T? Data: RSNA Knee Abnormality Detection (Kaggle, 2026).
 
 ```
-src/knee/            package: safe logging, DICOM reading, series choice, labels, groups, folds, caches
-src/knee/nb/         one entry point per notebook (smoke, n0, n3, n4, ...)
-notebooks/RUNBOOK.md the two cells of every notebook, its settings, inputs and pass bands
-tests/               tests on synthetic data only
+notebooks/   one notebook per step, in CRISP-DM order, each with its graphs
+src/knee/    the code the notebooks run (src/knee/nb/<step>.py)
+tests/       unit tests on synthetic data
 ```
+
+| Notebook | Step |
+|---|---|
+| 01_data_labels_groups | study table, report-language site groups, labels from three public LLM label tables |
+| 02_folds | unseen-site outer folds and site-grouped inner folds |
+| 03_image_cache | series choice, orientation, 32 slices at 224 px per plane |
+| 04_slice_features | frozen slice features of the three encoders |
+| 05_hpo_training | pilot controls; grid over pooling and planes, Bayesian search of six head settings, refit |
+| 06_control_vit | the supervised ViT-S/16 control |
+| 07_baseline_lightgbm | LightGBM on scanner tags only |
+| 08_evaluation | hypothesis tests with intervals, error analysis |
+| 09_loop1_schedule | loop 1: 8-epoch schedule |
+| 10_loop2_last_blocks | loop 2: train the last encoder blocks, learning-rate search and extension |
+| 11_loop3_checks | loop 3: batch size, dropout and slice-count checks |
+| 12_hidden_test | offline bundle and the Kaggle submissions |
+
+Every notebook ran on Kaggle with the competition data attached. Cell 1 installs this repository's
+code at the commit the run used. The run outputs hold per-study files and stay private on Kaggle
+(competition rules): no data, UIDs, labels, predictions or weights are in this repository. The graphs
+are drawn from aggregate numbers only.
 
 ## Tests
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[test]" pillow
+pip install -e ".[test,models]" pillow torch
 python -m pytest -q
 ```
-
-## Notebooks
-
-Each Kaggle notebook installs this package at a pinned commit and runs one step; see
-notebooks/RUNBOOK.md. Errors print only their type and location (knee.safe_log), and each
-step's output is hidden except for its summary, so no data values appear in notebook output.

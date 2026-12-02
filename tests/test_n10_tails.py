@@ -753,33 +753,6 @@ def test_real_split_equals_the_whole_timm_encoder_with_the_tail_loaded(tmp_path,
 
 # ---------------------------------------------------------------- the notebook entries and their card
 
-def test_blite_notebook_entries_match_the_runbook_card():
-    import importlib.util
-
-    root = Path(__file__).resolve().parents[1]
-    spec = importlib.util.spec_from_file_location("make_notebooks", root / "scripts" / "make_notebooks.py")
-    mk = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mk)
-    card = (root / "notebooks" / "RUNBOOK.md").read_text().split("## N10 with N11's B-lite models")[1]
-    for name, enc in (("n10-blite", "dinov2_vits14"), ("n10-convnext-blite", "convnext_tiny")):
-        assert mk.cell2(name) == f'from knee.nb import n10; n10.run("{enc}", tails="n11")' and mk.cell2(name) in card
-        meta = mk.metadata("u", name, bundle="u/knee-bundle")
-        assert meta["enable_gpu"] is True and meta["enable_internet"] is False
-        assert meta["kernel_sources"] == ["u/knee-n0", "u/knee-n6a", "u/knee-n11-a", "u/knee-n11-b"]
-        assert meta["dataset_sources"] == ["u/knee-bundle"] and meta["competition_sources"] == [mk.COMPETITION]
-        assert mk.cell1("x", offline=name in mk.OFFLINE) == mk.CELL1_OFFLINE
-        assert mk.NOTEBOOKS[name] == mk.NOTEBOOKS["n10"][:3] + (["n0", "n6a", "n11-a", "n11-b"], mk.NOTEBOOKS["n10"][4])
-    name = "n10-tails-check"
-    assert mk.cell2(name) == 'from knee.nb import n10; n10.check_tails("dinov2_vits14", fold=0, n=200)' and mk.cell2(name) in card
-    meta = mk.metadata("u", name, bundle="u/knee-bundle")
-    assert meta["enable_gpu"] is True and meta["enable_internet"] is False and meta["competition_sources"] == []
-    assert meta["kernel_sources"] == [f"u/knee-{x}" for x in ("n0", "n3-r", "n4-sagittal", "n4-coronal", "n4-axial", "n6a",
-                                                              "n11-a", "n11-b")]
-    assert meta["dataset_sources"] == ["u/knee-bundle"] and name in mk.OFFLINE
-    for name in ("n10", "n10-convnext", "n10-canary"):  # the registered entries are unchanged
-        assert "tails" not in mk.cell2(name)
-    assert mk.NOTEBOOKS["n10"] == (True, True, False, ["n0", "n6a"], 32400)
-
 
 # ---------------------------------------------------------------- tails="n11x": the refit model of the extension
 
